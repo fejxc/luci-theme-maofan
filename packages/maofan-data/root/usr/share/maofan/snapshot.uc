@@ -240,6 +240,22 @@ cfg.foreach('maofan', 'device', (s) => {
 	}
 });
 
+// MAC OUI vendor lookup: bundled subset of the IEEE registry, used when a
+// device has no DHCP hostname. Locally administered (random) MACs carry no OUI.
+let oui_db = parse(fs.readfile('/usr/share/maofan/oui.json')) ?? {};
+
+function vendor_of(mac) {
+	if (type(mac) != 'string')
+		return null;
+	let key = join('', split(lc(mac), ':'));
+	if (!match(key, /^[0-9a-f]{12}$/))
+		return null;
+	let first = hex('0x' + substr(key, 0, 2));
+	if (first == null || (first & 2))
+		return null;
+	return oui_db[substr(key, 0, 6)] ?? null;
+}
+
 // Load DHCP leases & static host bindings
 let dhcp_leases_map = {};
 for (let lease in (call('luci-rpc', 'getDHCPLeases').dhcp_leases ?? [])) {
@@ -499,6 +515,7 @@ for (let mac, client in online_map) {
 		hostname: orig_name,
 		custom_name: cust?.name ?? null,
 		icon: cust?.icon ?? null,
+		vendor: vendor_of(mac),
 		ip: ip,
 		ipv6: client.ipv6,
 		device: client.device,
@@ -984,6 +1001,7 @@ for (let mac in keys(offline_candidates)) {
 		hostname: orig_name,
 		custom_name: cust?.name ?? null,
 		icon: cust?.icon ?? null,
+		vendor: vendor_of(mac),
 		ip: ip,
 		ipv6: known.ipv6 ?? null,
 		device: lan.l3_device ?? 'br-lan',
