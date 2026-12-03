@@ -20,6 +20,7 @@ var ICONS = {
 	router: 'M4 14h16a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2zM7 17h.01M11 17h.01M16 14V6M12 14V9M8 14v-3',
 	clock: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2',
 	wifi: 'M5 12.5a10 10 0 0 1 14 0M8.2 15.8a5.5 5.5 0 0 1 7.6 0M12 19h.01',
+	watch: 'M8 2h8v3H8zM8 19h8v3H8zM7 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
 	wired: 'M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4',
 	tv: 'M3 6.5A1.5 1.5 0 0 1 4.5 5h15A1.5 1.5 0 0 1 21 6.5v9A1.5 1.5 0 0 1 19.5 17h-15A1.5 1.5 0 0 1 3 15.5v-9zM8 20h8',
 	laptop: 'M4 6a1.5 1.5 0 0 1 1.5-1.5h13A1.5 1.5 0 0 1 20 6v9H4V6zM2 18h20',
@@ -139,6 +140,12 @@ function formatLastSeen(ts, nowSec) {
 
 function guessDeviceIcon(name) {
 	var s = String(name || '').toLowerCase();
+	if (/watch/.test(s))
+		return 'watch';
+	if (/macbook|mbp|imac|mac-mini|macmini/.test(s))
+		return 'laptop';
+	if (/purifier|airpurifier|净化器/.test(s))
+		return 'iot';
 	if (/tv|appletv|mitv|sony|lg|bravia|roku|firetv|chromecast/.test(s))
 		return 'tv';
 	if (/hisense|skyworth|changhong|tcl/.test(s))
@@ -1663,7 +1670,7 @@ function mount(root, api) {
 		visible.forEach(function(d) {
 			var mac = d.client.mac;
 			activeMacs.add(mac);
-			var newIconKey = d.client.icon || guessDeviceIcon(d.client.name + ' ' + (d.client.vendor || ''));
+			var newIconKey = d.client.icon || guessDeviceIcon(d.client.name + ' ' + (d.client.vendor || '') + ' ' + (d.client.model || ''));
 			var entry = rowMap.get(mac);
 			if (!entry) {
 				entry = createDeviceRow(mac, newIconKey);
@@ -1685,7 +1692,10 @@ function mount(root, api) {
 			} else {
 				entry.vendorBadge.style.display = 'none';
 			}
-			setText(entry.ipSmall, d.client.ip || d.client.mac);
+			var devSub = d.client.ip || d.client.mac;
+			if (d.client.model)
+				devSub += ' · ' + d.client.model;
+			setText(entry.ipSmall, devSub);
 
 			var rawAccess = d.client.access || d.client.device || '';
 			var isWifi = rawAccess.indexOf('Wi-Fi') !== -1;

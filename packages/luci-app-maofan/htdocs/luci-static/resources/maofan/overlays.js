@@ -767,6 +767,8 @@ function createDeviceDrawer(hostRoot, api, helpers, callbacks) {
 	var durationBadge = el('span', 'mf-pill-muted', '');
 	var vendorBadge = el('span', 'mf-badge-sm muted', '');
 	vendorBadge.style.display = 'none';
+	var modelBadge = el('span', 'mf-badge-sm muted', '');
+	modelBadge.style.display = 'none';
 
 	var ipChipText = el('span', '', '—');
 	var ipChip = add(el('button', 'mf-copy-chip'), [
@@ -799,7 +801,7 @@ function createDeviceDrawer(hostRoot, api, helpers, callbacks) {
 			bigIconBox,
 			add(el('div', 'mf-dr-id-main'), [
 				add(el('div', 'mf-dr-name-row'), [nameEl, editBtn, statusBadge]),
-				add(el('div', 'mf-dr-sub-row'), [accessBadge, durationBadge, vendorBadge])
+				add(el('div', 'mf-dr-sub-row'), [accessBadge, durationBadge, vendorBadge, modelBadge])
 			])
 		]),
 		add(el('div', 'mf-dr-copy-row'), [ipChip, macChip])
@@ -1385,7 +1387,7 @@ function createDeviceDrawer(hostRoot, api, helpers, callbacks) {
 	function render(item) {
 		currentData = item;
 		var c = item.client;
-		var icKey = c.icon || helpers.guessIcon(c.name + ' ' + (c.vendor || ''));
+		var icKey = c.icon || helpers.guessIcon(c.name + ' ' + (c.vendor || '') + ' ' + (c.model || ''));
 		bigIconBox.replaceChildren(helpers.icon(icKey, 'mf-dr-big-svg'));
 
 		setText(nameEl, c.name);
@@ -1394,6 +1396,12 @@ function createDeviceDrawer(hostRoot, api, helpers, callbacks) {
 			vendorBadge.style.display = '';
 		} else {
 			vendorBadge.style.display = 'none';
+		}
+		if (c.model) {
+			setText(modelBadge, c.model);
+			modelBadge.style.display = '';
+		} else {
+			modelBadge.style.display = 'none';
 		}
 		var isOffline = c.online === false || c.state === 'OFFLINE';
 		var isReachable = !isOffline && (c.state === 'REACHABLE' || c.state === 'DELAY' || c.state === 'PROBE');

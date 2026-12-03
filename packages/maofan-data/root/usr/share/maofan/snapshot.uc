@@ -67,6 +67,10 @@ let info = call('system', 'info');
 
 let lan = call('network.interface.lan', 'status');
 
+// Passive discovery results written by maofan-collector (DHCP / mDNS / SSDP)
+let history_raw = parse(fs.readfile(HISTORY_PATH)) ?? {};
+let discovered = (type(history_raw?.discovery) == 'object') ? history_raw.discovery : {};
+
 // Default IPv4 gateway announced by netifd for the given interface status.
 function iface_gateway(status) {
 	for (let r in (status?.route ?? [])) {
@@ -503,7 +507,8 @@ for (let mac, client in online_map) {
 		ip = client.ipv6;
 
 	let cust = custom_devices[mac];
-	let orig_name = names[mac]?.name ?? dhcp_leases_map[mac]?.hostname ?? static_hosts[mac]?.name ?? mac;
+	let disc = discovered[mac] ?? {};
+	let orig_name = names[mac]?.name ?? dhcp_leases_map[mac]?.hostname ?? static_hosts[mac]?.name ?? disc.name ?? mac;
 	let display_name = cust?.name ?? orig_name;
 	let w = wireless[mac] ?? null;
 	let lease = dhcp_leases_map[mac] ?? null;
@@ -516,6 +521,8 @@ for (let mac, client in online_map) {
 		custom_name: cust?.name ?? null,
 		icon: cust?.icon ?? null,
 		vendor: vendor_of(mac),
+		model: disc.model ?? null,
+		manufacturer: disc.manufacturer ?? null,
 		ip: ip,
 		ipv6: client.ipv6,
 		device: client.device,
@@ -976,7 +983,8 @@ for (let mac in keys(offline_candidates)) {
 	let lease = dhcp_leases_map[mac] ?? null;
 	let shost = static_hosts[mac] ?? null;
 	let hint = names[mac] ?? null;
-	let orig_name = hint?.name ?? lease?.hostname ?? shost?.name ?? known.name ?? mac;
+	let disc = discovered[mac] ?? {};
+	let orig_name = hint?.name ?? lease?.hostname ?? shost?.name ?? known.name ?? disc.name ?? mac;
 	let display_name = cust?.name ?? orig_name;
 	let ip = known.ip ?? lease?.ipaddr ?? shost?.ip ?? (type(hint?.ipaddrs) == 'array' && length(hint.ipaddrs) ? hint.ipaddrs[0] : null);
 	if (lan_self_ip && ip == lan_self_ip)
@@ -1002,6 +1010,8 @@ for (let mac in keys(offline_candidates)) {
 		custom_name: cust?.name ?? null,
 		icon: cust?.icon ?? null,
 		vendor: vendor_of(mac),
+		model: disc.model ?? null,
+		manufacturer: disc.manufacturer ?? null,
 		ip: ip,
 		ipv6: known.ipv6 ?? null,
 		device: lan.l3_device ?? 'br-lan',
@@ -1036,7 +1046,7 @@ if (nat && (
 }
 
 // Read RAM ring-buffer cache from maofan-collector (if running & fresh)
-let cache = parse(fs.readfile(HISTORY_PATH));
+let cache = history_raw;
 let cache_valid = false;
 if (cache && type(cache) == 'object') {
 	let max_stale = (cache.interval ?? 3) * 10;
