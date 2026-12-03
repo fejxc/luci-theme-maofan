@@ -20,7 +20,25 @@ let iface = c.get('maofan', 'main', 'wan') ?? 'wan';
 if (!match(iface, /^[A-Za-z0-9_]{1,32}$/))
 	iface = 'wan';
 
-const wan = connect().call('network.interface.' + iface, 'status', {}) ?? {};
+function iface_gateway(status) {
+	for (let r in (status?.route ?? [])) {
+		if (r?.target == '0.0.0.0' && r?.mask == 0 && r?.nexthop)
+			return r.nexthop;
+	}
+	return null;
+}
+
+// A bypass router (旁路由) has no WAN link; probe from the LAN uplink instead.
+const bus = connect();
+let wan = bus.call('network.interface.' + iface, 'status', {}) ?? {};
+if (iface != 'lan' && !wan.up) {
+	let lan_status = bus.call('network.interface.lan', 'status', {}) ?? {};
+	if (lan_status.up && length(lan_status['ipv4-address'] ?? []) > 0 && iface_gateway(lan_status) != null) {
+		iface = 'lan';
+		wan = lan_status;
+	}
+}
+
 let result = {
 	server: host,
 	port,
@@ -344,11 +362,11 @@ function create_bound_socket(wan_ip, wan_dev) {
 	if (!s) die('无法创建 UDP 套接字');
 	if (!s.bind({ family: sock.AF_INET, address: wan_ip, port: 0 })) {
 		s.close();
-		die('无法绑定 WAN IPv4');
+		die('无法绑定出口 IPv4');
 	}
 	if (wan_dev && !s.setopt(sock.SOL_SOCKET, sock.SO_BINDTODEVICE, wan_dev)) {
 		s.close();
-		die('无法绑定 WAN 出口');
+		die('无法绑定出口网卡');
 	}
 	return s;
 }
@@ -417,7 +435,7 @@ function probe_via_ucode(target_host, target_port, wan_ip, wan_dev, wan_status) 
 
 try {
 	if (!wan.up || !result.wan_ip)
-		die('WAN 没有可用 IPv4');
+		die('上联接口没有可用 IPv4');
 
 	let has_bin = fs.access(STUN_BIN, 'x');
 	if (!has_bin && !sock) {

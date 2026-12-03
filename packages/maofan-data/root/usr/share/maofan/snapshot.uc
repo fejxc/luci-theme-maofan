@@ -65,14 +65,47 @@ let now = time();
 let board = call('system', 'board');
 let info = call('system', 'info');
 
-let iface = cfg.get('maofan', 'main', 'wan') ?? 'wan';
-if (!match(iface, /^[A-Za-z0-9_]{1,32}$/))
-	iface = 'wan';
+let lan = call('network.interface.lan', 'status');
 
+// Default IPv4 gateway announced by netifd for the given interface status.
+function iface_gateway(status) {
+	for (let r in (status?.route ?? [])) {
+		if (r?.target == '0.0.0.0' && r?.mask == 0 && r?.nexthop)
+			return r.nexthop;
+	}
+	return null;
+}
+
+let system_gateway_cache = null;
+let system_gateway_checked = false;
+function system_gateway() {
+	if (system_gateway_checked)
+		return system_gateway_cache;
+	system_gateway_checked = true;
+	let route_out = command('ip -4 route show default 2>/dev/null');
+	let route_match = match(route_out, /default via (\d+\.\d+\.\d+\.\d+)/);
+	system_gateway_cache = route_match ? route_match[1] : null;
+	return system_gateway_cache;
+}
+
+// A bypass router (旁路由) has no WAN link: the LAN interface carries the
+// default route instead. Only accept LAN when it really announces a default
+// gateway, so a regular router with a flapping WAN never looks like a bypass.
+let cfg_iface = cfg.get('maofan', 'main', 'wan') ?? 'wan';
+if (!match(cfg_iface, /^[A-Za-z0-9_]{1,32}$/))
+	cfg_iface = 'wan';
+
+let iface = cfg_iface;
+let wan_role = (cfg_iface == 'lan') ? 'lan' : 'wan';
 let wan = call('network.interface.' + iface, 'status');
+if (wan_role == 'wan' && !wan.up && lan.up && length(lan['ipv4-address'] ?? []) > 0 && iface_gateway(lan) != null) {
+	iface = 'lan';
+	wan = lan;
+	wan_role = 'lan';
+}
+
 let wan6 = call('network.interface.' + iface + '6', 'status');
 let dev = wan.l3_device;
-let lan = call('network.interface.lan', 'status');
 
 let counters = null;
 if (type(dev) == 'string' && match(dev, /^[A-Za-z0-9_.:-]{1,32}$/)) {
@@ -584,7 +617,7 @@ function is_physical_wired_dev(name, switch_cpu_devs) {
 	return true;
 }
 
-function collect_ports(wan_status, lan_status) {
+function collect_ports(wan_status, lan_status, uplink_role) {
 	let ports = [];
 	let seen = {};
 	let board_cfg = parse(fs.readfile('/etc/board.json'));
@@ -612,10 +645,11 @@ function collect_ports(wan_status, lan_status) {
 	}
 
 	// 1. WAN port (strip VLAN suffix like eth0.2 -> eth0 for physical link check)
+	//    Skipped on a bypass router where the LAN port is the only uplink.
 	let wan_dev = wan_status?.device ?? board_cfg?.network?.wan?.device;
 	if (type(wan_dev) == 'string' && index(wan_dev, '.') >= 0)
 		wan_dev = split(wan_dev, '.')[0];
-	if (type(wan_dev) == 'string' && fs.access('/sys/class/net/' + wan_dev + '/carrier') && !switch_cpu_devs[wan_dev]) {
+	if (uplink_role != 'lan' && type(wan_dev) == 'string' && fs.access('/sys/class/net/' + wan_dev + '/carrier') && !switch_cpu_devs[wan_dev]) {
 		push(ports, read_netdev_port(wan_dev, 'WAN', 'wan', 'rj45'));
 		seen[wan_dev] = true;
 	}
@@ -714,7 +748,7 @@ function collect_ports(wan_status, lan_status) {
 	return ports;
 }
 
-let ports = collect_ports(wan, lan);
+let ports = collect_ports(wan, lan, wan_role);
 
 function collect_usb_ports() {
 	let hubs = [];
@@ -797,13 +831,7 @@ function collect_usb_ports() {
 let usb_ports = collect_usb_ports();
 
 // Extract default IPv4 gateway & WAN DNS servers
-let wan_gateway = null;
-for (let r in (wan.route ?? [])) {
-	if (r?.target == '0.0.0.0' && r?.mask == 0 && r?.nexthop) {
-		wan_gateway = r.nexthop;
-		break;
-	}
-}
+let wan_gateway = iface_gateway(wan) ?? system_gateway();
 let wan_dns = [];
 for (let d in (wan['dns-server'] ?? [])) {
 	if (type(d) == 'string' && length(d))
@@ -1066,6 +1094,8 @@ let response = {
 	},
 	wan: {
 		name: iface,
+		role: wan_role,
+		bypass: wan_role == 'lan' && wan_gateway != null,
 		up: wan.up,
 		device: dev,
 		proto: wan.proto,

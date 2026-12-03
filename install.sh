@@ -5,10 +5,12 @@
 
 set -eu
 
-REPO="huladabang/luci-theme-maofan"
-DEFAULT_VER="1.0.0"
+# 本仓库为 fejxc 的 fork：默认从本 fork 的 GitHub Releases 拉取安装包
+REPO="${MAOFAN_REPO:-fejxc/luci-theme-maofan}"
+DEFAULT_VER="1.0.1"
 DEFAULT_REL="r1"
-META_URL="https://mao.fan/openwrt/theme/latest.json"
+# fork 不使用上游 mao.fan 的版本清单，改为直接读取本仓库的 Releases
+META_URL=""
 API_URL="https://api.github.com/repos/${REPO}/releases/latest"
 MANIFEST_FILE="/etc/maofan/installed-files.list"
 
@@ -35,7 +37,7 @@ MaoFan（猫点饭）OpenWrt 主题与仪表盘一键安装脚本
   sh install.sh [选项]
 
 选项:
-  --version <版本>   安装指定版本（例如 1.0.0，默认自动检测最新版）
+  --version <版本>   安装指定版本（例如 1.0.1，默认自动检测最新版）
   --mirror <前缀>    指定 GitHub 下载镜像前缀（例如 https://ghfast.top/）
   --no-enable        仅安装/升级，不自动切换当前 LuCI 主题
   --uninstall        卸载 MaoFan 三件套并恢复默认主题（不改动网络配置）
@@ -203,11 +205,13 @@ fi
 
 # 解析版本号
 detect_latest_version() {
-	raw="$(fetch_text "$META_URL" 5 || true)"
-	ver="$(printf '%s' "$raw" | sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"v\{0,1\}\([0-9][0-9.]*\)".*/\1/p' | head -n 1)"
-	if [ -n "$ver" ]; then
-		printf '%s\n' "$ver"
-		return 0
+	if [ -n "$META_URL" ]; then
+		raw="$(fetch_text "$META_URL" 5 || true)"
+		ver="$(printf '%s' "$raw" | sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"v\{0,1\}\([0-9][0-9.]*\)".*/\1/p' | head -n 1)"
+		if [ -n "$ver" ]; then
+			printf '%s\n' "$ver"
+			return 0
+		fi
 	fi
 	raw="$(fetch_text "$API_URL" 6 || true)"
 	ver="$(printf '%s' "$raw" | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"v\{0,1\}\([0-9][0-9.]*\)".*/\1/p' | head -n 1)"

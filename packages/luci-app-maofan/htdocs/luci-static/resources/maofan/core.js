@@ -30,8 +30,9 @@ function public4(ip) {
 }
 
 function ipStatus(wan, nat, now) {
+	var name = wan && wan.role === 'lan' ? 'LAN' : 'WAN';
 	if (!wan || !wan.up || !wan.ip)
-		return { kind: 'muted', text: 'WAN IPv4 未连接' };
+		return { kind: 'muted', text: name + ' IPv4 未连接' };
 	if (!nat || !nat.public_ip)
 		return { kind: 'muted', text: '尚未检测公网 IPv4' };
 	if (nat.wan_ip !== wan.ip || nat.device !== wan.device || now - nat.time > 86400)
@@ -41,6 +42,32 @@ function ipStatus(wan, nat, now) {
 	if (wan.ip !== nat.public_ip && public4(nat.public_ip))
 		return { kind: 'warn', text: '上游可能还有一层 NAT' };
 	return { kind: 'muted', text: '公网 IPv4 结果无法确认' };
+}
+
+// A bypass router (旁路由) has no WAN link; the LAN interface carries the
+// uplink instead. Keep every WAN-labelled string in one place so the
+// dashboard can follow the effective uplink role.
+function uplink(wan) {
+	var w = wan || {};
+	var role = w.role === 'lan' ? 'lan' : 'wan';
+	var bypass = role === 'lan' && !!w.bypass;
+	var name = role === 'lan' ? 'LAN' : 'WAN';
+	var up = !!w.up;
+	return {
+		role: role,
+		bypass: bypass,
+		up: up,
+		name: name,
+		status: up
+			? (bypass ? '旁路由 · 已联网' : (role === 'lan' ? 'LAN 已连接' : '网络正常'))
+			: (role === 'lan' ? 'LAN 未连接' : 'WAN 未连接'),
+		rxNote: name + ' 实际接收速率',
+		txNote: name + ' 实际发送速率',
+		ipLabel: name + ' IPv4',
+		proto: bypass ? '旁路由' : (role === 'lan' ? 'LAN 接入' : null),
+		natTitle: bypass ? '上游 NAT' : 'NAT 类型',
+		natNote: bypass ? '上游' : 'WAN 口'
+	};
 }
 
 function delta(now, before, seconds, maxWindow) {
@@ -163,6 +190,7 @@ function compareVersion(a, b) {
 return baseclass.extend({
 	public4: public4,
 	ipStatus: ipStatus,
+	uplink: uplink,
 	delta: delta,
 	cpu: cpu,
 	mergeHistory: mergeHistory,

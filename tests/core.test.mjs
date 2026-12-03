@@ -24,6 +24,24 @@ assert.equal(
 	core.ipStatus({ ...wan, ip: '192.168.1.1' }, { ...nat, wan_ip: '192.168.1.1', public_ip: '192.168.1.1' }, 110).kind,
 	'muted'
 );
+assert.equal(core.ipStatus({ role: 'lan', up: false }, null, 110).text, 'LAN IPv4 未连接');
+
+// Uplink role labels: default WAN, LAN bypass router (旁路由), LAN without gateway
+assert.deepEqual(
+	((u) => ({ role: u.role, bypass: u.bypass, status: u.status, rxNote: u.rxNote, ipLabel: u.ipLabel }))(core.uplink(wan)),
+	{ role: 'wan', bypass: false, status: '网络正常', rxNote: 'WAN 实际接收速率', ipLabel: 'WAN IPv4' }
+);
+assert.equal(core.uplink({ up: false }).status, 'WAN 未连接');
+const bypass = core.uplink({ role: 'lan', bypass: true, up: true, ip: '192.168.1.2' });
+assert.equal(bypass.status, '旁路由 · 已联网');
+assert.equal(bypass.rxNote, 'LAN 实际接收速率');
+assert.equal(bypass.txNote, 'LAN 实际发送速率');
+assert.equal(bypass.ipLabel, 'LAN IPv4');
+assert.equal(bypass.proto, '旁路由');
+assert.equal(bypass.natTitle, '上游 NAT');
+assert.equal(bypass.natNote, '上游');
+assert.equal(core.uplink({ role: 'lan', up: true }).status, 'LAN 已连接');
+assert.equal(core.uplink({ role: 'lan', up: false }).status, 'LAN 未连接');
 
 assert.equal(core.delta(10, 20, 3), null);
 assert.equal(core.delta(20, 10, 0), null);
@@ -58,4 +76,4 @@ assert.equal(core.compareVersion('0.7.9', '0.8.0'), -1);
 assert.equal(core.compareVersion('0.8.0-r2', '0.8.0-r1'), 1);
 assert.equal(core.compareVersion('invalid', '0.8.0'), 0);
 
-console.log('Passed public-address, freshness, WAN isolation, counter reset, CPU, rateParts, version and history merge checks');
+console.log('Passed public-address, freshness, WAN isolation, uplink role labels, counter reset, CPU, rateParts, version and history merge checks');

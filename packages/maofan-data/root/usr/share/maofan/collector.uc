@@ -32,9 +32,10 @@ signal('SIGTERM', () => { running = false; });
 signal('SIGINT', () => { running = false; });
 
 const cfg = cursor();
-let iface = cfg.get('maofan', 'main', 'wan') ?? 'wan';
-if (!match(iface, /^[A-Za-z0-9_]{1,32}$/))
-	iface = 'wan';
+let cfg_iface = cfg.get('maofan', 'main', 'wan') ?? 'wan';
+if (!match(cfg_iface, /^[A-Za-z0-9_]{1,32}$/))
+	cfg_iface = 'wan';
+let iface = cfg_iface;
 
 let stun_host = cfg.get('maofan', 'main', 'stun_host') ?? 'stun6.gou.fan';
 let auto_nat = (cfg.get('maofan', 'main', 'auto_nat') ?? '1') != '0';
@@ -230,6 +231,39 @@ let ct_last_poll_mono = -CT_POLL_INTERVAL;
 let lan_ip_to_mac = {};
 let lan_self_ip = null;
 
+// Default IPv4 gateway announced by netifd for the given interface status.
+function iface_gateway(status) {
+	for (let r in (status?.route ?? [])) {
+		if (r?.target == '0.0.0.0' && r?.mask == 0 && r?.nexthop)
+			return r.nexthop;
+	}
+	return null;
+}
+
+// A bypass router (旁路由) has no WAN link; the LAN interface carries the
+// uplink instead. Only accept LAN when it really announces a default gateway,
+// so a regular router with a flapping WAN never looks like a bypass.
+function resolve_uplink() {
+	let status = ubus_call('network.interface.' + cfg_iface, 'status');
+	let role = (cfg_iface == 'lan') ? 'lan' : 'wan';
+	if (role == 'wan' && !status?.up) {
+		let lan_status = ubus_call('network.interface.lan', 'status');
+		if (lan_status?.up && length(lan_status['ipv4-address'] ?? []) > 0 && iface_gateway(lan_status) != null) {
+			status = lan_status;
+			role = 'lan';
+		}
+	}
+	let name = role == 'lan' ? 'lan' : cfg_iface;
+	if (name != iface) {
+		iface = name;
+		wan_samples = [];
+		wan_latest = null;
+		prev_wan = null;
+		wan_device = null;
+	}
+	return status;
+}
+
 function probe_gateway_latency(wan_status) {
 	let gw = null;
 	for (let r in (wan_status?.route ?? [])) {
@@ -237,6 +271,12 @@ function probe_gateway_latency(wan_status) {
 			gw = r.nexthop;
 			break;
 		}
+	}
+	if (!gw || !match(gw, /^\d+\.\d+\.\d+\.\d+$/)) {
+		// Static LAN bypass setups may install the default route outside netifd's view.
+		let route_out = run_command('ip -4 route show default 2>/dev/null');
+		let route_match = match(route_out, /default via (\d+\.\d+\.\d+\.\d+)/);
+		gw = route_match ? route_match[1] : null;
 	}
 	if (!gw || !match(gw, /^\d+\.\d+\.\d+\.\d+$/)) {
 		gateway_latency_ms = null;
@@ -656,6 +696,7 @@ function maybe_trigger_nat(now, mono, wan_status, dev) {
 }
 
 // Warm restore recent RAM history on service reload/restart.
+resolve_uplink();
 let existing = load_existing(time());
 if (existing) {
 	wan_device = existing.device;
@@ -728,7 +769,7 @@ while (running) {
 	let mono = read_uptime();
 
 	// 1. WAN counters & rate history
-	let wan = ubus_call('network.interface.' + iface, 'status');
+	let wan = resolve_uplink();
 	let dev = wan.l3_device;
 	if (type(dev) == 'string' && match(dev, /^[A-Za-z0-9_.:-]{1,32}$/)) {
 		if (wan_device != null && wan_device != dev) {
