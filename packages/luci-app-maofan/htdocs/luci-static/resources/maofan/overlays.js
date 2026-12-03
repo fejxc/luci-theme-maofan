@@ -765,6 +765,8 @@ function createDeviceDrawer(hostRoot, api, helpers, callbacks) {
 
 	var accessBadge = el('span', 'mf-badge-sm info', '');
 	var durationBadge = el('span', 'mf-pill-muted', '');
+	var vendorBadge = el('span', 'mf-badge-sm muted', '');
+	vendorBadge.style.display = 'none';
 
 	var ipChipText = el('span', '', '—');
 	var ipChip = add(el('button', 'mf-copy-chip'), [
@@ -797,7 +799,7 @@ function createDeviceDrawer(hostRoot, api, helpers, callbacks) {
 			bigIconBox,
 			add(el('div', 'mf-dr-id-main'), [
 				add(el('div', 'mf-dr-name-row'), [nameEl, editBtn, statusBadge]),
-				add(el('div', 'mf-dr-sub-row'), [accessBadge, durationBadge])
+				add(el('div', 'mf-dr-sub-row'), [accessBadge, durationBadge, vendorBadge])
 			])
 		]),
 		add(el('div', 'mf-dr-copy-row'), [ipChip, macChip])
@@ -1383,10 +1385,16 @@ function createDeviceDrawer(hostRoot, api, helpers, callbacks) {
 	function render(item) {
 		currentData = item;
 		var c = item.client;
-		var icKey = c.icon || helpers.guessIcon(c.name);
+		var icKey = c.icon || helpers.guessIcon(c.name + ' ' + (c.vendor || ''));
 		bigIconBox.replaceChildren(helpers.icon(icKey, 'mf-dr-big-svg'));
 
 		setText(nameEl, c.name);
+		if (c.vendor) {
+			setText(vendorBadge, c.vendor);
+			vendorBadge.style.display = '';
+		} else {
+			vendorBadge.style.display = 'none';
+		}
 		var isOffline = c.online === false || c.state === 'OFFLINE';
 		var isReachable = !isOffline && (c.state === 'REACHABLE' || c.state === 'DELAY' || c.state === 'PROBE');
 		statusBadge.className = 'mf-badge-sm ' + (isOffline ? 'muted' : (isReachable ? 'ok' : 'muted'));

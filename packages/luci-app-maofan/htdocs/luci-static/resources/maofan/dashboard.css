@@ -1141,8 +1141,16 @@ html[data-darkmode="true"] .mf-dot.is-down {
 	min-width: 0;
 }
 
+.mf-dev-name-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
 .mf-dev-name {
 	display: block;
+	min-width: 0;
 	font-size: 13px;
 	font-weight: 600;
 	color: var(--mf-ink);
@@ -1150,6 +1158,21 @@ html[data-darkmode="true"] .mf-dot.is-down {
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	max-width: 170px;
+}
+
+.mf-dev-vendor {
+	flex: none;
+	max-width: 92px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	padding: 1px 6px;
+	border-radius: 999px;
+	background: var(--mf-muted-bg);
+	color: var(--mf-muted-fg);
+	font-size: 10px;
+	font-weight: 600;
+	line-height: 1.5;
 }
 
 .mf-dev-meta small {
@@ -3342,6 +3365,10 @@ html[data-darkmode="true"] .mf-dot.is-down {
 	}
 	.mf-dev-meta small {
 		font-size: 10px;
+	}
+	.mf-dev-vendor {
+		max-width: 64px;
+		font-size: 9px;
 	}
 	.mf-rate-num {
 		min-width: 0;

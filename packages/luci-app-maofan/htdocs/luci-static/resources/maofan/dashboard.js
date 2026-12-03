@@ -141,14 +141,18 @@ function guessDeviceIcon(name) {
 	var s = String(name || '').toLowerCase();
 	if (/tv|appletv|mitv|sony|lg|bravia|roku|firetv|chromecast/.test(s))
 		return 'tv';
+	if (/hisense|skyworth|changhong|tcl/.test(s))
+		return 'tv';
 	if (/ps5|ps4|playstation|xbox|switch|nintendo|steamdeck/.test(s))
 		return 'game';
 	if (/ipad|tablet|pad/.test(s))
 		return 'tablet';
 	if (/iphone|xiaomi|redmi|huawei|honor|oppo|vivo|oneplus|pixel|galaxy|phone|android/.test(s))
 		return 'phone';
-	if (/nas|synology|qnap|fnos|truenas|unraid|ds\d+/.test(s))
+	if (/nas|synology|qnap|asustor|terramaster|fnos|truenas|unraid|ds\d+/.test(s))
 		return 'nas';
+	if (/hikvision|dahua|ezviz|imou|reolink|uniview|tiandy/.test(s))
+		return 'iot';
 	if (/soundbox|homepod|echo|speaker|xiaoai|mi?ai/.test(s))
 		return 'speaker';
 	if (/lumi|aqara|mijia|yeelight|camera|plug|sensor|esp|tuya|iot|smart/.test(s))
@@ -1353,7 +1357,12 @@ function mount(root, api) {
 			el('span', '', '暂未检测到 nlbwmon 或内核 conntrack 流量计数，单设备流量暂不可用。')
 		]);
 		nlbwNoticeEl.style.display = 'none';
-		add(devicesCard, [devHead, tableWrap, emptyClientsEl, toggleMoreBtn, nlbwNoticeEl]);
+		var bypassNoticeEl = add(el('div', 'mf-notice muted'), [
+			icon('info', 'mf-notice-svg'),
+			el('span', '', '旁路由模式：终端流量只统计经过本机转发的部分（客户端网关需指向本机）。')
+		]);
+		bypassNoticeEl.style.display = 'none';
+		add(devicesCard, [devHead, tableWrap, emptyClientsEl, toggleMoreBtn, nlbwNoticeEl, bypassNoticeEl]);
 
 		// Router hardware status card (strict 4-column alignment for bar metrics)
 		var hwCard = el('section', 'mf-card mf-hw-card');
@@ -1525,6 +1534,7 @@ function mount(root, api) {
 			emptyClientsEl: emptyClientsEl,
 			toggleMoreBtn: toggleMoreBtn,
 			nlbwNoticeEl: nlbwNoticeEl,
+			bypassNoticeEl: bypassNoticeEl,
 			rowBottom: rowBottom,
 			cpuPctEl: cpuPctEl,
 			cpuSegs: cpuSegs,
@@ -1571,11 +1581,14 @@ function mount(root, api) {
 
 		var devIcoBox = add(el('span', 'mf-dev-ico-box'), [icon(initialIconKey, 'mf-dev-ico')]);
 		var nameStrong = el('strong', 'mf-dev-name', '');
+		var vendorBadge = el('span', 'mf-dev-vendor', '');
+		vendorBadge.style.display = 'none';
+		var nameRow = add(el('div', 'mf-dev-name-row'), [nameStrong, vendorBadge]);
 		var ipSmall = el('small', 'mf-note', '');
 		var nameTd = el('td');
 		nameTd.appendChild(add(el('div', 'mf-dev-cell'), [
 			devIcoBox,
-			add(el('div', 'mf-dev-meta'), [nameStrong, ipSmall])
+			add(el('div', 'mf-dev-meta'), [nameRow, ipSmall])
 		]));
 
 		var accessIcoWrap = el('span', 'mf-access-ico');
@@ -1611,6 +1624,7 @@ function mount(root, api) {
 			iconKey: initialIconKey,
 			devIcoBox: devIcoBox,
 			nameStrong: nameStrong,
+			vendorBadge: vendorBadge,
 			ipSmall: ipSmall,
 			accessType: null,
 			accessIcoWrap: accessIcoWrap,
@@ -1638,11 +1652,12 @@ function mount(root, api) {
 		ui.colDownTh.style.display = isOfflineTab ? 'none' : '';
 		ui.colUpTh.style.display = isOfflineTab ? 'none' : '';
 		ui.colLastSeenTh.style.display = isOfflineTab ? '' : 'none';
+		var accAvailable = !!(latest && latest.accounting && latest.accounting.available);
 
 		visible.forEach(function(d) {
 			var mac = d.client.mac;
 			activeMacs.add(mac);
-			var newIconKey = d.client.icon || guessDeviceIcon(d.client.name);
+			var newIconKey = d.client.icon || guessDeviceIcon(d.client.name + ' ' + (d.client.vendor || ''));
 			var entry = rowMap.get(mac);
 			if (!entry) {
 				entry = createDeviceRow(mac, newIconKey);
@@ -1657,6 +1672,13 @@ function mount(root, api) {
 			entry.tr.classList.toggle('is-selected', mac === selectedMac);
 			entry.tr.classList.toggle('mf-row-offline', isOfflineTab);
 			setText(entry.nameStrong, d.client.name);
+			if (d.client.vendor) {
+				setText(entry.vendorBadge, d.client.vendor);
+				entry.vendorBadge.title = d.client.vendor;
+				entry.vendorBadge.style.display = '';
+			} else {
+				entry.vendorBadge.style.display = 'none';
+			}
 			setText(entry.ipSmall, d.client.ip || d.client.mac);
 
 			var rawAccess = d.client.access || d.client.device || '';
@@ -1690,7 +1712,7 @@ function mount(root, api) {
 			}
 
 			var showT = trafficPeriodMode === 'today' ? d.todayT : d.t;
-			setText(entry.totalTd, showT ? core.bytes(showT.rx + showT.tx) : '0 KB');
+			setText(entry.totalTd, !accAvailable ? '—' : (showT ? core.bytes(showT.rx + showT.tx) : '0 KB'));
 
 			desiredNodes.push(entry.tr);
 		});
@@ -2123,6 +2145,7 @@ function mount(root, api) {
 		setText(ui.emptyClientsEl, isOfflineTab ? '暂无离线客户端记录' : '暂无在线客户端');
 		ui.emptyClientsEl.style.display = activeList.length ? 'none' : '';
 		ui.nlbwNoticeEl.style.display = (s.accounting && s.accounting.available) ? 'none' : '';
+		ui.bypassNoticeEl.style.display = (uplink.bypass && s.accounting && s.accounting.available) ? '' : 'none';
 
 		// Router hardware status
 		var prev = s._previous || null;
