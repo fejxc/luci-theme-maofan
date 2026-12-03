@@ -7,7 +7,7 @@ set -eu
 
 # 本仓库为 fejxc 的 fork：默认从本 fork 的 GitHub Releases 拉取安装包
 REPO="${MAOFAN_REPO:-fejxc/luci-theme-maofan}"
-DEFAULT_VER="1.0.3"
+DEFAULT_VER="1.0.4"
 DEFAULT_REL="r1"
 # fork 不使用上游 mao.fan 的版本清单，改为直接读取本仓库的 Releases
 META_URL=""
