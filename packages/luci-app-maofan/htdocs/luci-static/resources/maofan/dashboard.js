@@ -1371,7 +1371,12 @@ function mount(root, api) {
 			el('span', '', '旁路由模式：终端流量只统计经过本机转发的部分（客户端网关需指向本机）。')
 		]);
 		bypassNoticeEl.style.display = 'none';
-		add(devicesCard, [devHead, tableWrap, emptyClientsEl, toggleMoreBtn, nlbwNoticeEl, bypassNoticeEl]);
+		var offloadNoticeEl = add(el('div', 'mf-notice warn'), [
+			icon('alert', 'mf-notice-svg'),
+			el('span', '', '已开启硬件流量加速（PPE），转发流量不经过 CPU，单设备流量与 LAN 速率无法统计。')
+		]);
+		offloadNoticeEl.style.display = 'none';
+		add(devicesCard, [devHead, tableWrap, emptyClientsEl, toggleMoreBtn, nlbwNoticeEl, bypassNoticeEl, offloadNoticeEl]);
 
 		// Router hardware status card (strict 4-column alignment for bar metrics)
 		var hwCard = el('section', 'mf-card mf-hw-card');
@@ -1548,6 +1553,7 @@ function mount(root, api) {
 			toggleMoreBtn: toggleMoreBtn,
 			nlbwNoticeEl: nlbwNoticeEl,
 			bypassNoticeEl: bypassNoticeEl,
+			offloadNoticeEl: offloadNoticeEl,
 			rowBottom: rowBottom,
 			cpuPctEl: cpuPctEl,
 			cpuSegs: cpuSegs,
@@ -2170,6 +2176,8 @@ function mount(root, api) {
 		ui.emptyClientsEl.style.display = activeList.length ? 'none' : '';
 		ui.nlbwNoticeEl.style.display = (s.accounting && s.accounting.available) ? 'none' : '';
 		ui.bypassNoticeEl.style.display = (uplink.bypass && s.accounting && s.accounting.available) ? '' : 'none';
+		var offload = (s.features && s.features.offload) || {};
+		ui.offloadNoticeEl.style.display = (offload.enabled && offload.mode === 'hw') ? '' : 'none';
 
 		// Router hardware status
 		var prev = s._previous || null;
