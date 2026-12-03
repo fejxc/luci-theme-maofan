@@ -332,19 +332,25 @@ fi
 
 # 通过真实运行能力检测核心依赖（仅需 LuCI 自带的 ucode + fs/ubus/uci + rpcd，零额外依赖）
 MISSING_DEPS=""
+OPTIONAL_DEPS=""
 check_runtime_deps() {
 	MISSING_DEPS=""
+	OPTIONAL_DEPS=""
 	if ! command -v ucode >/dev/null 2>&1; then
 		MISSING_DEPS="ucode ucode-mod-fs ucode-mod-ubus ucode-mod-uci"
+		OPTIONAL_DEPS="ucode-mod-socket"
 	else
 		ucode -e "require('fs')" >/dev/null 2>&1 || MISSING_DEPS="$MISSING_DEPS ucode-mod-fs"
 		ucode -e "require('ubus')" >/dev/null 2>&1 || MISSING_DEPS="$MISSING_DEPS ucode-mod-ubus"
 		ucode -e "require('uci')" >/dev/null 2>&1 || MISSING_DEPS="$MISSING_DEPS ucode-mod-uci"
+		# 被动设备发现（DHCP/mDNS/SSDP）依赖 socket 模块，缺失时仅关闭该功能
+		ucode -e "require('socket')" >/dev/null 2>&1 || OPTIONAL_DEPS="$OPTIONAL_DEPS ucode-mod-socket"
 	fi
 	if ! command -v rpcd >/dev/null 2>&1 && [ ! -x /sbin/rpcd ] && [ ! -x /etc/init.d/rpcd ]; then
 		MISSING_DEPS="$MISSING_DEPS rpcd"
 	fi
 	MISSING_DEPS="$(printf '%s' "$MISSING_DEPS" | sed 's/^ *//')"
+	OPTIONAL_DEPS="$(printf '%s' "$OPTIONAL_DEPS" | sed 's/^ *//')"
 }
 
 ensure_deps() {
@@ -360,25 +366,42 @@ ensure_deps() {
 		fi
 	fi
 
-	[ -z "$MISSING_DEPS" ] && return 0
+	if [ -n "$MISSING_DEPS" ]; then
+		case "$PKG_MGR" in
+			opkg)
+				opkg update >/dev/null 2>&1 || warn "opkg update 失败，尝试直接安装依赖"
+				log "正在通过 opkg 安装缺失核心依赖：${MISSING_DEPS}..."
+				# shellcheck disable=SC2086
+				opkg install $MISSING_DEPS || die "必要依赖安装失败：${MISSING_DEPS}（请先检查软件源网络或手动安装）"
+				;;
+			apk)
+				apk update >/dev/null 2>&1 || warn "apk update 失败，尝试直接安装依赖"
+				log "正在通过 apk 安装缺失核心依赖：${MISSING_DEPS}..."
+				# shellcheck disable=SC2086
+				apk add $MISSING_DEPS || die "必要依赖安装失败：${MISSING_DEPS}（请先检查软件源网络或手动安装）"
+				;;
+			*)
+				die "当前系统缺少必要运行组件：${MISSING_DEPS}，且未检测到可用包管理器"
+				;;
+		esac
+	fi
 
-	case "$PKG_MGR" in
-		opkg)
-			opkg update >/dev/null 2>&1 || warn "opkg update 失败，尝试直接安装依赖"
-			log "正在通过 opkg 安装缺失核心依赖：${MISSING_DEPS}..."
-			# shellcheck disable=SC2086
-			opkg install $MISSING_DEPS || die "必要依赖安装失败：${MISSING_DEPS}（请先检查软件源网络或手动安装）"
-			;;
-		apk)
-			apk update >/dev/null 2>&1 || warn "apk update 失败，尝试直接安装依赖"
-			log "正在通过 apk 安装缺失核心依赖：${MISSING_DEPS}..."
-			# shellcheck disable=SC2086
-			apk add $MISSING_DEPS || die "必要依赖安装失败：${MISSING_DEPS}（请先检查软件源网络或手动安装）"
-			;;
-		*)
-			die "当前系统缺少必要运行组件：${MISSING_DEPS}，且未检测到可用包管理器"
-			;;
-	esac
+	# 可选组件：仅影响设备型号自动发现，装不上也不阻塞安装
+	if [ -n "$OPTIONAL_DEPS" ]; then
+		log "正在安装可选组件：${OPTIONAL_DEPS}（设备型号自动发现）..."
+		case "$PKG_MGR" in
+			opkg)
+				opkg update >/dev/null 2>&1 || true
+				# shellcheck disable=SC2086
+				opkg install $OPTIONAL_DEPS >/dev/null 2>&1 || warn "未安装 ${OPTIONAL_DEPS}，设备型号自动发现将跳过"
+				;;
+			apk)
+				apk update >/dev/null 2>&1 || true
+				# shellcheck disable=SC2086
+				apk add $OPTIONAL_DEPS >/dev/null 2>&1 || warn "未安装 ${OPTIONAL_DEPS}，设备型号自动发现将跳过"
+				;;
+		esac
+	fi
 }
 
 install_stun_bin() {
