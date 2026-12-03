@@ -741,6 +741,7 @@ function mount(root, api) {
 	var deviceDrawer = null;
 	var updateChecked = false;
 	var updateModal = null;
+	var netconfModal = null;
 	var latestUpdateInfo = null;
 
 	var css = document.createElement('link');
@@ -763,6 +764,8 @@ function mount(root, api) {
 				connModal.close();
 			else if (deviceDrawer && deviceDrawer.isOpen())
 				deviceDrawer.close();
+			else if (netconfModal && netconfModal.isOpen())
+				netconfModal.close();
 		}
 	}
 	document.addEventListener('keydown', onKeyDown);
@@ -789,6 +792,250 @@ function mount(root, api) {
 			connModal.close();
 		if (deviceDrawer)
 			deviceDrawer.close();
+		if (netconfModal)
+			netconfModal.close();
+		if (netconfModal)
+			netconfModal.close();
+	}
+
+	function createNetconfModal() {
+		var openState = false;
+		var applying = false;
+		var selected = 'hw';
+		var currentMode = 'hw';
+		var currentDiscovery = '1';
+		var selectedDiscovery = '1';
+		var managed = false;
+		var prevMode = null;
+
+		var OPTS = [
+			{ key: 'hw', title: '硬件加速', desc: '转发性能最好（PPE 接管）；单设备流量与 LAN 速率统计不可用' },
+			{ key: 'sw', title: '软件加速', desc: '单设备流量与今日 / 7 天统计可用；CPU 转发，千兆以上有瓶颈' },
+			{ key: 'off', title: '关闭加速', desc: '完全走内核转发，统计最准；CPU 占用最高' }
+		];
+		var OPT_LABELS = { hw: '硬件加速', sw: '软件加速', off: '关闭加速' };
+
+		var backdrop = el('div', 'mf-overlay-backdrop mf-modal-backdrop');
+		backdrop.style.display = 'none';
+		var modal = el('div', 'mf-modal mf-netconf-modal');
+		modal.setAttribute('role', 'dialog');
+		modal.setAttribute('aria-modal', 'true');
+		modal.setAttribute('aria-label', '网络加速模式');
+
+		var titleEl = el('h3', '', '网络加速模式');
+		var closeBtn = el('button', 'mf-icon-btn');
+		closeBtn.type = 'button';
+		closeBtn.setAttribute('aria-label', '关闭');
+		closeBtn.appendChild(icon('close', 'mf-ico'));
+		var head = add(el('div', 'mf-modal-head'), [
+			add(el('div', 'mf-modal-title-wrap'), [titleEl]),
+			closeBtn
+		]);
+
+		var accelTitle = el('span', 'mf-netconf-sec-title', '流量加速');
+		var optsWrap = el('div', 'mf-netconf-opts');
+		var optRows = {};
+		OPTS.forEach(function(opt) {
+			var row = el('div', 'mf-accel-opt');
+			row.setAttribute('role', 'button');
+			row.setAttribute('tabindex', '0');
+			var dot = el('i', 'mf-accel-opt-dot');
+			var badge = el('span', 'mf-badge-sm muted', '');
+			badge.style.display = 'none';
+			var main = add(el('div', 'mf-accel-opt-main'), [
+				add(el('div', 'mf-accel-opt-title-row'), [
+					el('strong', 'mf-accel-opt-title', opt.title),
+					badge
+				]),
+				el('span', 'mf-accel-opt-desc', opt.desc)
+			]);
+			add(row, [dot, main]);
+			row.onclick = function() {
+				if (!applying && !managed) {
+					selected = opt.key;
+					render();
+				}
+			};
+			row.onkeydown = function(ev) {
+				if ((ev.key === 'Enter' || ev.key === ' ') && !applying && !managed) {
+					ev.preventDefault();
+					selected = opt.key;
+					render();
+				}
+			};
+			optsWrap.appendChild(row);
+			optRows[opt.key] = { row: row, badge: badge };
+		});
+
+		var discTitle = el('span', 'mf-netconf-sec-title', '设备自动发现');
+		var discDesc = el('span', 'mf-note', '通过 DHCP 广播 / mDNS / SSDP 学习设备名称与型号（常驻监听）');
+		var discRow = el('div', 'mf-accel-opt');
+		var discDot = el('i', 'mf-accel-opt-dot');
+		var discState = el('span', 'mf-badge-sm muted', '');
+		var discMain = add(el('div', 'mf-accel-opt-main'), [
+			add(el('div', 'mf-accel-opt-title-row'), [
+				el('strong', 'mf-accel-opt-title', '设备自动发现'),
+				discState
+			]),
+			el('span', 'mf-accel-opt-desc', '通过 DHCP 广播 / mDNS / SSDP 学习设备名称与型号（常驻监听）')
+		]);
+		add(discRow, [discDot, discMain]);
+		discRow.onclick = function() {
+			if (!applying) {
+				selectedDiscovery = selectedDiscovery === '1' ? '0' : '1';
+				render();
+			}
+		};
+
+		var turboNote = add(el('div', 'mf-notice muted'), [
+			el('span', '', '此设备的加速由 TurboACC 插件管理，请在插件设置页调整。')
+		]);
+		turboNote.style.display = 'none';
+		var turboLink = el('a', 'mf-btn mf-btn-xs', '打开 TurboACC 设置 ›');
+		turboLink.target = '_blank';
+		turboLink.rel = 'noreferrer';
+		if (api.urls && api.urls.turboacc)
+			turboLink.href = api.urls.turboacc;
+		turboNote.appendChild(turboLink);
+
+		var warnEl = el('div', 'mf-notice warn', '应用需要重载防火墙，全屋连接会瞬断 1–2 秒；切换「设备自动发现」会重启后台采集。');
+		var okEl = el('div', 'mf-notice ok', '已应用 ✓ 新连接立即生效，已有连接的旧计数不会补。');
+		okEl.style.display = 'none';
+		var errEl = el('div', 'mf-notice warn', '');
+		errEl.style.display = 'none';
+
+		var body = add(el('div', 'mf-upd-body'), [
+			accelTitle,
+			optsWrap,
+			turboNote,
+			discTitle,
+			discRow,
+			discDesc,
+			warnEl,
+			okEl,
+			errEl
+		]);
+
+		var cancelBtn = el('button', 'mf-btn mf-btn-sm', '关闭');
+		cancelBtn.type = 'button';
+		var revertBtn = el('button', 'mf-btn mf-btn-sm', '');
+		revertBtn.type = 'button';
+		revertBtn.style.display = 'none';
+		var applyBtn = el('button', 'mf-btn mf-btn-sm mf-primary', '应用');
+		applyBtn.type = 'button';
+		var foot = add(el('div', 'mf-upd-foot'), [cancelBtn, revertBtn, applyBtn]);
+
+		add(modal, [head, body, foot]);
+		backdrop.appendChild(modal);
+		root.appendChild(backdrop);
+
+		function close() {
+			if (!openState)
+				return;
+			openState = false;
+			backdrop.classList.remove('is-open');
+			setTimeout(function() {
+				if (!openState)
+					backdrop.style.display = 'none';
+			}, 180);
+		}
+
+		closeBtn.onclick = close;
+		backdrop.onclick = function(ev) {
+			if (ev.target === backdrop)
+				close();
+		};
+		cancelBtn.onclick = close;
+
+		function render() {
+			OPTS.forEach(function(opt) {
+				var entry = optRows[opt.key];
+				entry.row.classList.toggle('is-active', selected === opt.key);
+				entry.row.classList.toggle('is-disabled', managed);
+				var isCur = currentMode === opt.key;
+				setText(entry.badge, isCur ? '当前' : '');
+				entry.badge.style.display = isCur ? '' : 'none';
+			});
+			discRow.classList.toggle('is-active', selectedDiscovery === '1');
+			setText(discState, selectedDiscovery === '1' ? '已开启' : '已关闭');
+			var changed = (selected !== currentMode) || (selectedDiscovery !== currentDiscovery);
+			applyBtn.disabled = managed || applying || !changed;
+		}
+
+		async function apply() {
+			if (applying || managed)
+				return;
+			applying = true;
+			applyBtn.disabled = true;
+			revertBtn.style.display = 'none';
+			okEl.style.display = 'none';
+			errEl.style.display = 'none';
+			setText(applyBtn, '正在应用，网络会瞬断 1–2 秒…');
+			render();
+			try {
+				var r = await api.netconf({
+					accel_mode: selected !== currentMode ? selected : '',
+					discovery: selectedDiscovery !== currentDiscovery ? selectedDiscovery : ''
+				});
+				if (r && r.ok) {
+					prevMode = currentMode;
+					currentMode = r.accel_mode || currentMode;
+					currentDiscovery = r.discovery || currentDiscovery;
+					okEl.style.display = '';
+					if (prevMode && prevMode !== currentMode) {
+						setText(revertBtn, '恢复上一档：' + (OPT_LABELS[prevMode] || prevMode));
+						revertBtn.style.display = '';
+					}
+					schedule(400);
+				} else if (r && r.error === 'managed_by_turboacc') {
+					managed = true;
+					turboNote.style.display = '';
+				} else {
+					setText(errEl, (r && r.error) || '应用失败，请重试');
+					errEl.style.display = '';
+				}
+			} catch (e) {
+				setText(errEl, '应用失败：' + (e.message || e));
+				errEl.style.display = '';
+			}
+			setText(applyBtn, '应用');
+			applying = false;
+			render();
+		}
+
+		revertBtn.onclick = function() {
+			if (!prevMode || applying)
+				return;
+			selected = prevMode;
+			render();
+			apply();
+		};
+		applyBtn.onclick = apply;
+
+		return {
+			open: function(state) {
+				state = state || {};
+				currentMode = state.currentMode || 'hw';
+				selected = state.selected || currentMode;
+				currentDiscovery = state.discovery === false ? '0' : '1';
+				selectedDiscovery = currentDiscovery;
+				managed = !!state.managed;
+				prevMode = null;
+				applying = false;
+				turboNote.style.display = managed ? '' : 'none';
+				okEl.style.display = 'none';
+				errEl.style.display = 'none';
+				revertBtn.style.display = 'none';
+				render();
+				openState = true;
+				backdrop.style.display = 'flex';
+				requestAnimationFrame(function() {
+					backdrop.classList.add('is-open');
+				});
+			},
+			close: close,
+			isOpen: function() { return openState; }
+		};
 	}
 
 	function normalizeUpdatePayload(raw) {
@@ -1371,9 +1618,15 @@ function mount(root, api) {
 			el('span', '', '旁路由模式：终端流量只统计经过本机转发的部分（客户端网关需指向本机）。')
 		]);
 		bypassNoticeEl.style.display = 'none';
+		var offloadNoticeBtn = el('button', 'mf-btn mf-btn-xs', '切换加速模式 ›');
+		offloadNoticeBtn.type = 'button';
+		offloadNoticeBtn.onclick = function() {
+			openNetconf('sw');
+		};
 		var offloadNoticeEl = add(el('div', 'mf-notice warn'), [
 			icon('alert', 'mf-notice-svg'),
-			el('span', '', '已开启硬件流量加速（PPE），转发流量不经过 CPU，单设备流量与 LAN 速率无法统计。')
+			el('span', '', '已开启硬件流量加速（PPE），转发流量不经过 CPU，单设备流量与 LAN 速率无法统计。'),
+			offloadNoticeBtn
 		]);
 		offloadNoticeEl.style.display = 'none';
 		add(devicesCard, [devHead, tableWrap, emptyClientsEl, toggleMoreBtn, nlbwNoticeEl, bypassNoticeEl, offloadNoticeEl]);
@@ -1479,6 +1732,7 @@ function mount(root, api) {
 			guessIcon: guessDeviceIcon
 		};
 		updateModal = createUpdateModal();
+		netconfModal = createNetconfModal();
 		connModal = overlays.createConnectionsModal(root, api, overlayHelpers);
 		deviceDrawer = overlays.createDeviceDrawer(root, api, overlayHelpers, {
 			onViewConnections: function(target) {
@@ -1571,6 +1825,19 @@ function mount(root, api) {
 			quickCard: quickCard
 		};
 		return ui;
+	}
+
+	function openNetconf(preselect) {
+		if (!netconfModal || !latest)
+			return;
+		var offload = (latest.features && latest.features.offload) || {};
+		var currentMode = offload.enabled ? (offload.mode || 'off') : 'off';
+		netconfModal.open({
+			currentMode: currentMode,
+			selected: preselect || currentMode,
+			discovery: latest.discovery_enabled !== false,
+			managed: !!offload.managed
+		});
 	}
 
 	function renderTrafficChart() {
@@ -2254,7 +2521,7 @@ function mount(root, api) {
 
 		// 3-column Acceleration, Congestion Control & FullCone status tiles (hw=green, sw/sfe=yellow, off=dashed gray)
 		var feat = s.features || {};
-		function makeFeatTile(title, valueText, stateCls, tip) {
+		function makeFeatTile(title, valueText, stateCls, tip, onClick) {
 			var tile = add(el('div', 'mf-feat-tile ' + stateCls), [
 				el('span', 'mf-feat-k', title),
 				add(el('div', 'mf-feat-v-row'), [
@@ -2263,6 +2530,11 @@ function mount(root, api) {
 				])
 			]);
 			if (tip) tile.title = tip;
+			if (onClick) {
+				tile.style.cursor = 'pointer';
+				tile.title = tip ? (tip + ' · 点击管理加速模式') : '点击管理加速模式';
+				tile.onclick = onClick;
+			}
 			return tile;
 		}
 		var off = feat.offload || {};
@@ -2276,7 +2548,9 @@ function mount(root, api) {
 		var fcOn = !!fc.enabled;
 
 		ui.featuresWrap.replaceChildren(
-			makeFeatTile('流量加速', offText, offCls, off.mode === 'hw' ? '已开启硬件流量加速（最佳性能）' : (off.enabled ? ('当前为' + (off.label || offText) + '（软件加速，未开启硬件加速）') : '未开启硬件加速、SFE 或软件流量卸载')),
+			makeFeatTile('流量加速', offText, offCls, off.mode === 'hw' ? '已开启硬件流量加速（最佳性能）' : (off.enabled ? ('当前为' + (off.label || offText) + '（软件加速，未开启硬件加速）') : '未开启硬件加速、SFE 或软件流量卸载'), function() {
+				openNetconf('');
+			}),
 			makeFeatTile('拥塞控制', ccaText, cca.enabled ? 'is-on' : 'is-off', cca.enabled ? ('已启用 ' + ccaAlgo + ' TCP 拥塞控制算法') : ('当前使用内核默认算法 ' + ccaAlgo + '，未开启 BBR')),
 			makeFeatTile('FullCone NAT', fcOn ? '已开启' : '已关闭', fcOn ? 'is-on' : 'is-off', fcOn ? '全锥形 NAT 已开启' : '全锥形 NAT 当前已关闭')
 		);

@@ -122,8 +122,8 @@ python3 tests/check_packages.py
   - **实时 KPI**：下载（暖橙）/ 上传（青蓝）实时速率、连接数进度条（点击打开**实时连接明细弹窗**，支持按设备聚合筛选、协议/状态过滤与搜索）、**RFC 5780 双 Socket 精准 STUN NAT 探测**（内置极简纯 C 静态 `maofan-stun`，支持穿透 Fake-IP、公网直连 / NAT1~NAT4 彩色分级与一键跳转 `mao.fan/mynat`）。
   - **流量趋势与上网信息**：支持 **15 分钟实时曲线 / 今日 24 小时 / 近 7 天** 原地切换；上网信息展示 PPPoE/DHCP 分色状态、WAN/公网 IPv4、默认网关、ICMP 网关延迟胶囊、独立 DNS 胶囊与 **WAN 公网 IPv6 地址/PD 前缀（点击一键复制）**。
   - **旁路由自动适配**：设备没有 WAN 连接（单臂/旁路由）时自动回退到 `lan` 上联，实时速率、连接数、上网信息、网关延迟与 NAT 检测全部按 LAN 口展示，不再误报「WAN 未连接」。
-  - **客户端与终端详情抽屉**：精准区分 **在线 / 离线** 客户端（有 `nlbwmon` 用 `nlbwmon`，无 `nlbwmon` 自动切换内核 `conntrack` 零依赖统计）；内置精简 IEEE OUI 厂商库与被动发现（DHCP 主机名 / mDNS / SSDP），可自动识别 Apple Watch、MacBook Pro、HUAWEI Mate 等设备名与型号（可选依赖 `ucode-mod-socket`，缺失时自动跳过；小米 miio 设备仅能识别到品牌）；点击任意设备打开右侧抽屉，查看实时速率与近 7 天柱状图、Wi-Fi 4/5/6/7 协商速率与信号评分、自定义设备名/图标，并支持**抽屉内原地分配/解绑静态 IP**（已安装 [luci-app-device-gateway](https://github.com/huladabang/luci-app-device-gateway) 时自动联动网关预设与自定义 DNS，未安装时自动读写原生 `dhcp`）。
-  - **路由器硬件与物理接口**：CPU / 内存 / 存储 / CPU+Wi-Fi 双温度渐变健康条、流量加速 / BBR / FullCone 状态格、无线网络概览与底部全宽 RJ45 / SFP+ / USB 物理接口面板（支持 DSA、swconfig、`br-lan` 自定义改口与多网口软路由）。
+  - **客户端与终端详情抽屉**：精准区分 **在线 / 离线** 客户端（有 `nlbwmon` 用 `nlbwmon`，无 `nlbwmon` 自动切换内核 `conntrack` 零依赖统计）；内置精简 IEEE OUI 厂商库与被动发现（DHCP 主机名 / mDNS / SSDP，可在仪表盘「设备自动发现」开关中启停），可自动识别 Apple Watch、MacBook Pro、HUAWEI Mate 等设备名与型号（可选依赖 `ucode-mod-socket`，缺失时自动跳过；小米 miio 设备仅能识别到品牌）；点击任意设备打开右侧抽屉，查看实时速率与近 7 天柱状图、Wi-Fi 4/5/6/7 协商速率与信号评分、自定义设备名/图标，并支持**抽屉内原地分配/解绑静态 IP**（已安装 [luci-app-device-gateway](https://github.com/huladabang/luci-app-device-gateway) 时自动联动网关预设与自定义 DNS，未安装时自动读写原生 `dhcp`）。
+  - **路由器硬件与物理接口**：CPU / 内存 / 存储 / CPU+Wi-Fi 双温度渐变健康条、流量加速 / BBR / FullCone 状态格（流量加速格可点击打开**三档加速模式弹窗**：硬件加速 / 软件加速 / 关闭，明码标价性能与统计代价，应用前确认防火墙瞬断并支持一键恢复上一档；检测到 TurboACC 插件时自动降级为跳转其设置页）、无线网络概览与底部全宽 RJ45 / SFP+ / USB 物理接口面板（支持 DSA、swconfig、`br-lan` 自定义改口与多网口软路由）。
   - **轻量更新提醒**：浏览器端每 24 小时静默检查一次新版本（默认读取 `https://mao.fan/openwrt/theme/latest.json`，也兼容 GitHub Releases API），弹窗一键复制升级命令（兼容 HTTP 内网环境），平时完全隐形。
 
 - **低开销后台采集（`maofan-data`）**
@@ -140,6 +140,7 @@ config main 'main'
 	option stun_port '3478'
 	option wan 'wan'                                            # 监控的上联接口名；旁路由无 WAN 时自动回退到 lan，也可手动设为 lan
 	option collector '1'                                        # 启用后台内存采集器
+	option discovery '1'                                        # 被动设备发现（DHCP/mDNS/SSDP 主机名与型号学习）
 	option auto_nat '1'                                         # 启动/断线重连/换 IP/每 12 小时自动测 NAT
 	option interval '3'                                         # 采样间隔（秒）
 	option history_minutes '15'                                 # 实时曲线缓存时长（分钟）

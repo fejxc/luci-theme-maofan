@@ -125,6 +125,92 @@ html[data-darkmode="true"] .mf-dashboard {
 	gap: 12px;
 }
 
+/* Network acceleration mode dialog */
+.mf-netconf-modal {
+	width: min(560px, 96vw);
+}
+
+.mf-netconf-sec-title {
+	display: block;
+	margin-bottom: 8px;
+	font-size: 12px;
+	font-weight: 700;
+	color: var(--mf-ink);
+}
+
+.mf-netconf-opts {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-bottom: 14px;
+}
+
+.mf-accel-opt {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 10px 12px;
+	border: 1px solid var(--mf-border);
+	border-radius: 12px;
+	background: var(--mf-card-subtle);
+	cursor: pointer;
+	transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.mf-accel-opt:hover {
+	border-color: var(--mf-muted);
+}
+
+.mf-accel-opt.is-active {
+	border-color: var(--mf-primary);
+	background: var(--mf-card);
+	box-shadow: inset 0 0 0 1px var(--mf-primary);
+}
+
+.mf-accel-opt.is-disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+
+.mf-accel-opt-dot {
+	flex: none;
+	width: 14px;
+	height: 14px;
+	margin-top: 2px;
+	border: 2px solid var(--mf-border);
+	border-radius: 50%;
+	background: transparent;
+}
+
+.mf-accel-opt.is-active .mf-accel-opt-dot {
+	border-color: var(--mf-primary);
+	background: var(--mf-primary);
+	box-shadow: inset 0 0 0 3px var(--mf-card);
+}
+
+.mf-accel-opt-main {
+	min-width: 0;
+}
+
+.mf-accel-opt-title-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 2px;
+}
+
+.mf-accel-opt-title {
+	font-size: 13px;
+	font-weight: 650;
+	color: var(--mf-ink);
+}
+
+.mf-accel-opt-desc {
+	display: block;
+	font-size: 11px;
+	color: var(--mf-muted);
+}
+
 .mf-upd-meta {
 	display: flex;
 	align-items: center;

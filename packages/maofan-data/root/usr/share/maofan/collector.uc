@@ -40,6 +40,7 @@ let iface = cfg_iface;
 
 let stun_host = cfg.get('maofan', 'main', 'stun_host') ?? 'stun6.gou.fan';
 let auto_nat = (cfg.get('maofan', 'main', 'auto_nat') ?? '1') != '0';
+let discovery_enabled = (cfg.get('maofan', 'main', 'discovery') ?? '1') != '0';
 let wallpaper_mode = lc(trim(cfg.get('maofan', 'main', 'wallpaper_mode') ?? 'bing'));
 
 let interval = +(cfg.get('maofan', 'main', 'interval') ?? 3);
@@ -301,11 +302,11 @@ function probe_gateway_latency(wan_status) {
 
 // Passive device discovery: DHCP hostnames, mDNS models and SSDP descriptions.
 // Every listener is best effort, so a missing socket module never stops the collector.
-let disco = discovery.create({
+let disco = discovery_enabled ? discovery.create({
 	ip_to_mac: function(ip) { return lan_ip_to_mac[ip] ?? null; },
 	now: function() { return time(); },
 	run: run_command
-});
+}) : null;
 
 // 7-day per-device daily traffic ledger (RAM-first, low-frequency flash persistence)
 function date_key(ts) {
@@ -709,7 +710,8 @@ resolve_uplink();
 let existing = load_existing(time());
 if (existing) {
 	wan_device = existing.device;
-	disco.import_state(existing.discovery);
+	if (disco)
+		disco.import_state(existing.discovery);
 	if (type(existing.wan_samples) == 'array') {
 		let cutoff = time() - history_seconds;
 		for (let pt in existing.wan_samples) {
@@ -760,7 +762,7 @@ function write_history(now, mono) {
 		device_interval: accounting_source == 'conntrack' ? CT_DEVICE_INTERVAL : DEVICE_INTERVAL,
 		device_updated: device_updated,
 		devices: exported_devices,
-		discovery: disco.export_state()
+		discovery: disco ? disco.export_state() : {}
 	};
 	fs.writefile(HISTORY_TMP, sprintf('%J', payload));
 	fs.rename(HISTORY_TMP, HISTORY_PATH);
@@ -993,7 +995,8 @@ while (running) {
 		}
 	}
 
-	disco.poll();
+	if (disco)
+		disco.poll();
 	write_history(now, mono);
 	sleep_interruptible(interval);
 }

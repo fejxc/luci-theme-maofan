@@ -45,6 +45,13 @@ var nat = rpc.declare({
 	expect: {}
 });
 
+var netconf = rpc.declare({
+	object: 'maofan',
+	method: 'set_netconf',
+	params: ['accel_mode', 'discovery'],
+	expect: {}
+});
+
 var reboot = rpc.declare({
 	object: 'system',
 	method: 'reboot',
@@ -92,10 +99,15 @@ return view.extend({
 				wireless: (typeof L !== 'undefined' && L.url) ? L.url('admin/network/wireless') : '/cgi-bin/luci/admin/network/wireless',
 				network: (typeof L !== 'undefined' && L.url) ? L.url('admin/network/network') : '/cgi-bin/luci/admin/network/network',
 				firewall: (typeof L !== 'undefined' && L.url) ? L.url('admin/network/firewall') : '/cgi-bin/luci/admin/network/firewall',
+				turboacc: (typeof L !== 'undefined' && L.url) ? L.url('admin/services/turboacc') : '/cgi-bin/luci/admin/services/turboacc',
 				syslog: (typeof L !== 'undefined' && L.url) ? L.url('admin/status/syslog') : '/cgi-bin/luci/admin/status/syslog',
 				software: (typeof L !== 'undefined' && L.url) ? L.url('admin/system/package-manager') : '/cgi-bin/luci/admin/system/package-manager'
 			},
 			nat: nat,
+			netconf: function(opts) {
+				opts = opts || {};
+				return netconf(opts.accel_mode || '', opts.discovery || '');
+			},
 			reboot: function() {
 				return new Promise(function(resolve, reject) {
 					ui.showModal('重启路由器', [

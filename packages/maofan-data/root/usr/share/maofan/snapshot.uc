@@ -431,6 +431,8 @@ function collect_features() {
 		offload = { enabled: true, mode: 'sw', label: '软件流量卸载' };
 	else
 		offload = { enabled: false, mode: 'off', label: '未开启加速' };
+	// TurboACC 插件会接管并还原 firewall defaults，存在时前端隐藏直写入口
+	offload.managed = fs.access('/etc/init.d/turboacc');
 
 	let cca = lc(trim(fs.readfile('/proc/sys/net/ipv4/tcp_congestion_control') ?? ''));
 	let congestion = {
@@ -1150,6 +1152,7 @@ let response = {
 		wifi_details: wifi_temps
 	},
 	features,
+	discovery_enabled: (cfg.get('maofan', 'main', 'discovery') ?? '1') != '0',
 	connections: {
 		count: num('/proc/sys/net/netfilter/nf_conntrack_count'),
 		max: num('/proc/sys/net/netfilter/nf_conntrack_max')
